@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+
+</head>
+
+<body>
+    <h2>Join LiveKit Room</h2>
+
+    <label>Room Name: </label>
+    <input id="roomInput" type="text" placeholder="room-name"><br><br>
+
+    <label>Identity</label>
+    <input id="identity" type="text" placeholder="identity-name"><br><br>
+
+    <button id="joinbtn">Join Room</button>
+
+    <p id="status"></p>
+
+   <div id="chat-interface">
+    <h3>Chat Room</h3>
+    <div id="message-box"></div>
+    
+    <input type="text" id="msgInput" placeholder="Type a message...">
+    <button id="sendBtn">Send</button>
+   </div>
+
+    <script>
+  const joinBtn = document.getElementById("joinbtn");
+  const roomInput = document.getElementById("roomInput");
+  const nameInput = document.getElementById("identity");
+  const status = document.getElementById("status");
+  const LIVEKIT_URL="wss://testproject-6lzd3o8l.livekit.cloud";
+  
+
+  joinBtn.onclick = async () => {
+    const roomName = roomInput.value;
+    const identity = nameInput.value;
+
+    console.log("CLICKED");
+    console.log("Room:", roomName);
+    console.log("Identity:", identity);
+
+    status.innerText = "Requesting Token......";
+
+    try {
+      console.log("Calling fetch...");
+      const response = await fetch(
+        `http://127.0.0.1:8000/token?room=${roomName}&identity=${identity}`
+      );
+
+      const text = await response.text();
+      console.log("Raw response text:", text);
+
+      const data = JSON.parse(text);
+
+      status.innerText = "Token received:\n" + data.token;
+
+      const token = data.token;
+      status.innerText = "Connecting to LiveKit";
+
+      //livekit connection
+
+      const livekitRoom = new LivekitClient.Room()
+      window.currentRoom = livekitRoom;
+
+      livekitRoom.on(LivekitClient.RoomEvent.DataReceived,(payload, participant) =>{
+      const decoder = new TextDecoder();
+      const strData = decoder.decode(payload);
+
+      const msgBox = document.getElementById("message-box");
+      msgBox.innerHTML +=`<p><strong>${participant.identity}:</strong> ${strData}</p>`;
+    } );
+
+      livekitRoom.on(LivekitClient.RoomEvent.ParticipantConnected, (participant)=> {
+        console.log("Participant joined:", participant.identity);
+      });
+      
+      livekitRoom.on(LivekitClient.RoomEvent.ParticipantDisconnected, (participant) => {
+      console.log("Participant left:", participant.identity);
+      });
+
+      await livekitRoom.connect(LIVEKIT_URL, token);
+      status.innerText = "Connected to room!";
+      console.log("Connected as:", livekitRoom.localParticipant.identity);
+
+
+    } catch (err) {
+      console.error("ERROR:", err);
+      status.innerText = "Error fetching token";
+    }
+
+    document.getElementById("chat-interface").style.display = "block";
+
+
+  };
+
+
+  document.getElementById("sendBtn").onclick = async () => {
+    const input = document.getElementById("msgInput");
+    const message = input.value;
+    
+    if (!message) return;
+
+    const encoder = new TextEncoder();
+    const data = encoder.encode(message);
+
+    await window.currentRoom.localParticipant.publishData(data, { reliable: true });
+
+    const msgBox = document.getElementById("message-box");
+    msgBox.innerHTML += `<p><strong>Me:</strong> ${message}</p>`;
+    
+    input.value = ""; 
+  };
+</script>
+</body>
+
+
+</html>
